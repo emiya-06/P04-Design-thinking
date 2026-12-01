@@ -449,9 +449,14 @@
                   <option>Main Gate / Entrance</option>
                   <option>Food Court / Canteens</option>
                   <option>Parking Lot</option>
-                  <option>Other (specify in details)</option>
+                  <option>Other</option>
                 </select>
               </div>
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium mb-1.5">Exact location <span class="text-slate-400 font-normal">(optional but helpful)</span></label>
+              <input type="text" id="lost-exact-location" class="input-field w-full px-4 py-3 rounded-xl" placeholder="e.g. near Block 34 entrance, Mess 2 window table, 3rd floor corridor..." />
             </div>
 
             <div>
@@ -536,9 +541,14 @@
                   <option>Main Gate / Entrance</option>
                   <option>Food Court / Canteens</option>
                   <option>Parking Lot</option>
-                  <option>Other (specify in details)</option>
+                  <option>Other</option>
                 </select>
               </div>
+            </div>
+
+            <div>
+              <label class="block text-sm font-medium mb-1.5">Exact location <span class="text-slate-400 font-normal">(optional but helpful)</span></label>
+              <input type="text" id="found-exact-location" class="input-field w-full px-4 py-3 rounded-xl" placeholder="e.g. near Block 34 entrance, Mess 2 window table, 3rd floor corridor..." />
             </div>
 
             <div>
@@ -672,16 +682,21 @@
       <div id="claim-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
         <div class="glass-strong rounded-2xl max-w-md w-full fade-in p-6">
           <h3 class="text-xl font-bold mb-1">Claim this Item</h3>
-          <p class="text-slate-500 text-sm mb-5">To prove ownership, please upload proof (photo of item before loss / bill / unique mark).</p>
+          <p class="text-slate-500 text-sm mb-5">Prove ownership with private details only the real owner would know. Photo/receipt is optional.</p>
           
           <form onsubmit="submitClaim(event)" class="space-y-4">
             <div>
-              <label class="block text-sm font-medium mb-1.5">Your Message to Owner *</label>
-              <textarea id="claim-message" required rows="3" class="input-field w-full px-4 py-3 rounded-xl resize-none" placeholder="Explain why you believe this is yours..."></textarea>
+              <label class="block text-sm font-medium mb-1.5">Private details only owner would know *</label>
+              <textarea id="claim-details" required rows="3" class="input-field w-full px-4 py-3 rounded-xl resize-none" placeholder="e.g. last 4 digits of IMEI / serial, unique scratch or sticker, wallpaper, what's written inside, colour of case..."></textarea>
+              <p class="text-xs text-slate-400 mt-1">Be specific. Generic answers are easier to reject.</p>
             </div>
             <div>
-              <label class="block text-sm font-medium mb-1.5">Ownership Proof *</label>
-              <input type="file" id="claim-proof" accept="image/*" required class="input-field w-full px-4 py-3 rounded-xl text-sm" onchange="previewImage(this, 'claim-preview')" />
+              <label class="block text-sm font-medium mb-1.5">Message to owner</label>
+              <textarea id="claim-message" rows="2" class="input-field w-full px-4 py-3 rounded-xl resize-none" placeholder="Optional short message..."></textarea>
+            </div>
+            <div>
+              <label class="block text-sm font-medium mb-1.5">Photo proof (optional)</label>
+              <input type="file" id="claim-proof" accept="image/*" class="input-field w-full px-4 py-3 rounded-xl text-sm" onchange="previewImage(this, 'claim-preview')" />
               <div id="claim-preview" class="mt-3 hidden"></div>
             </div>
             <div class="flex gap-3 pt-2">
@@ -733,11 +748,20 @@
             state.users = data.users || [];
             state.posts = data.posts || [];
             state.messages = data.messages || [];
+            // Restore logged-in user if saved
+            if (data.currentUsername) {
+              const user = state.users.find(u => u.username === data.currentUsername);
+              if (user) state.currentUser = user;
+            }
           }
         } else if (memoryStore) {
           state.users = memoryStore.users || [];
           state.posts = memoryStore.posts || [];
           state.messages = memoryStore.messages || [];
+          if (memoryStore.currentUsername) {
+            const user = state.users.find(u => u.username === memoryStore.currentUsername);
+            if (user) state.currentUser = user;
+          }
         }
       } catch (e) {
         console.warn('Storage load failed, using empty state', e);
@@ -748,7 +772,8 @@
       const payload = {
         users: state.users,
         posts: state.posts,
-        messages: state.messages
+        messages: state.messages,
+        currentUsername: state.currentUser ? state.currentUser.username : null
       };
       try {
         if (useLS) {
@@ -996,6 +1021,7 @@
       }
 
       state.currentUser = user;
+      saveState(); // keep login after refresh
       document.getElementById('auth-screen').classList.add('hidden');
       document.getElementById('app-screen').classList.remove('hidden');
       document.getElementById('nav-username').textContent = '@' + user.username;
@@ -1008,6 +1034,7 @@
     function handleLogout() {
       state.currentUser = null;
       state.activeChat = null;
+      saveState(); // clear saved session
       document.getElementById('app-screen').classList.add('hidden');
       document.getElementById('auth-screen').classList.remove('hidden');
       document.getElementById('login-password').value = '';
@@ -1066,7 +1093,7 @@
             <h3 class="font-semibold text-slate-900 text-lg leading-tight mb-1 line-clamp-1">${p.title}</h3>
             <p class="text-slate-500 text-sm mb-3 line-clamp-2">${p.description}</p>
             <div class="flex items-center justify-between text-xs text-slate-400">
-              <span><i class="fas fa-map-marker-alt mr-1"></i>${p.location}</span>
+              <span><i class="fas fa-map-marker-alt mr-1"></i>${p.exactLocation ? p.location + ' · ' + p.exactLocation : p.location}</span>
               <span>${timeAgo(p.createdAt)}</span>
             </div>
           </div>
@@ -1098,7 +1125,7 @@
                 <span class="status-${p.status} px-2 py-0.5 rounded-full text-xs capitalize">${p.status}</span>
               </div>
               <h3 class="font-semibold text-slate-900 mb-1">${p.title}</h3>
-              <p class="text-xs text-slate-400">${formatDate(p.date)} · ${p.location}</p>
+              <p class="text-xs text-slate-400">${formatDate(p.date)} · ${p.exactLocation ? p.location + ' · ' + p.exactLocation : p.location}</p>
             </div>
           </div>
           <button onclick="event.stopPropagation(); deletePost('${p.id}')" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-white/90 text-red-500 hover:bg-red-50 hover:text-red-600 shadow-sm flex items-center justify-center transition" title="Delete post">
@@ -1123,6 +1150,7 @@
         date: document.getElementById('lost-date').value,
         time: document.getElementById('lost-time').value,
         location: document.getElementById('lost-location').value,
+        exactLocation: document.getElementById('lost-exact-location').value.trim(),
         description: document.getElementById('lost-desc').value.trim(),
         contact: document.getElementById('lost-contact').value.trim() || state.currentUser.contact,
         image,
@@ -1157,6 +1185,7 @@
         date: document.getElementById('found-date').value,
         time: document.getElementById('found-time').value,
         location: document.getElementById('found-location').value,
+        exactLocation: document.getElementById('found-exact-location').value.trim(),
         description: document.getElementById('found-desc').value.trim(),
         holding: document.getElementById('found-holding').value.trim(),
         contact: state.currentUser.contact,
@@ -1187,7 +1216,9 @@
       document.getElementById('modal-type-badge').className = `inline-block px-3 py-1 rounded-full text-xs font-semibold mb-2 ${p.type === 'lost' ? 'bg-red-50 text-red-600' : 'bg-emerald-50 text-emerald-600'}`;
       document.getElementById('modal-title').textContent = p.title;
       document.getElementById('modal-category').textContent = p.category;
-      document.getElementById('modal-location').textContent = p.location;
+      document.getElementById('modal-location').textContent = p.exactLocation
+        ? `${p.location} — ${p.exactLocation}`
+        : p.location;
       document.getElementById('modal-date').textContent = formatDate(p.date) + (p.time ? ' · ' + p.time : '');
       document.getElementById('modal-status').textContent = p.status.charAt(0).toUpperCase() + p.status.slice(1);
       document.getElementById('modal-desc').textContent = p.description;
@@ -1213,7 +1244,7 @@
       if (p.userId === state.currentUser.id) {
         // Owner view
         let ownerBtns = '';
-        if (p.status === 'open') {
+        if (p.status === 'open' || p.status === 'claimed') {
           ownerBtns += `
             <button onclick="markReturned('${p.id}')" class="btn-primary px-5 py-2.5 rounded-xl text-sm font-semibold">
               <i class="fas fa-check-double mr-2"></i>Mark as Returned
@@ -1226,9 +1257,30 @@
           </button>
         `;
         actions.innerHTML = ownerBtns;
-        // Show claims if any
+
+        // Show pending claims with Accept / Reject
         if (p.claims && p.claims.length > 0) {
-          actions.innerHTML += `<p class="w-full text-sm text-slate-500 mt-2">Claims received: ${p.claims.length} (check Messages)</p>`;
+          const pending = p.claims.filter(c => c.status === 'pending' || !c.status);
+          if (pending.length > 0) {
+            let claimsHtml = `<div class="w-full mt-4 space-y-3"><p class="text-sm font-semibold text-slate-700">Pending Claims (${pending.length})</p>`;
+            pending.forEach(c => {
+              claimsHtml += `
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm">
+                  <p class="font-medium text-slate-800">${c.fromName} (@${c.fromUsername})</p>
+                  <p class="text-slate-600 mt-1"><span class="font-medium">Details:</span> ${c.details || c.message || '—'}</p>
+                  ${c.message ? `<p class="text-slate-500 mt-1">${c.message}</p>` : ''}
+                  <div class="flex gap-2 mt-3">
+                    <button onclick="acceptClaim('${p.id}', '${c.id}')" class="flex-1 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">Accept</button>
+                    <button onclick="rejectClaim('${p.id}', '${c.id}')" class="flex-1 py-2 rounded-lg bg-red-50 text-red-600 border border-red-200 text-xs font-semibold hover:bg-red-100">Reject</button>
+                  </div>
+                </div>
+              `;
+            });
+            claimsHtml += `</div>`;
+            actions.innerHTML += claimsHtml;
+          } else {
+            actions.innerHTML += `<p class="w-full text-sm text-slate-500 mt-2">Claims: ${p.claims.length} (check Messages for history)</p>`;
+          }
         }
       } else {
         // Other user
@@ -1307,17 +1359,25 @@
       const p = state.posts.find(x => x.id === state.currentItemId);
       if (!p) return;
 
+      const details = document.getElementById('claim-details').value.trim();
+      const message = document.getElementById('claim-message').value.trim();
       const proofFile = document.getElementById('claim-proof').files[0];
       const proof = await fileToBase64(proofFile);
-      const message = document.getElementById('claim-message').value.trim();
+
+      if (!details || details.length < 10) {
+        toast('Please provide more specific private details', 'error');
+        return;
+      }
 
       const claim = {
         id: uid(),
         fromUserId: state.currentUser.id,
         fromUsername: state.currentUser.username,
         fromName: state.currentUser.name,
+        details,
         message,
         proof,
+        status: 'pending', // pending | accepted | rejected
         createdAt: Date.now()
       };
 
@@ -1325,14 +1385,15 @@
       p.claims.push(claim);
       p.status = 'claimed';
 
-      // Auto-send a message to owner
+      // Notify owner via message
       const msg = {
         id: uid(),
         from: state.currentUser.username,
         to: p.username,
-        text: `[CLAIM] ${message}`,
+        text: `[CLAIM] Private details: ${details}${message ? '\n\nMessage: ' + message : ''}`,
         itemId: p.id,
         itemTitle: p.title,
+        claimId: claim.id,
         proof,
         timestamp: Date.now(),
         read: false
@@ -1340,11 +1401,69 @@
       state.messages.push(msg);
 
       saveState();
-      toast('Claim submitted! Owner has been notified via Messages.');
+      toast('Claim sent! Owner will review your details.');
       closeClaimModal();
+      document.getElementById('claim-details').value = '';
       document.getElementById('claim-message').value = '';
       document.getElementById('claim-proof').value = '';
+      document.getElementById('claim-preview').classList.add('hidden');
       showSection('messages');
+    }
+
+    function acceptClaim(postId, claimId) {
+      const p = state.posts.find(x => x.id === postId);
+      if (!p || !p.claims) return;
+      const claim = p.claims.find(c => c.id === claimId);
+      if (!claim) return;
+      claim.status = 'accepted';
+      p.status = 'claimed';
+
+      // Notify claimer
+      state.messages.push({
+        id: uid(),
+        from: state.currentUser.username,
+        to: claim.fromUsername,
+        text: `[ACCEPTED] Your claim for "${p.title}" was accepted. Please arrange handover and bring your College ID.`,
+        itemId: p.id,
+        itemTitle: p.title,
+        timestamp: Date.now(),
+        read: false
+      });
+      saveState();
+      toast('Claim accepted. Arrange handover with College ID check.');
+      closeModal();
+      renderFeed();
+      renderMyPosts();
+    }
+
+    function rejectClaim(postId, claimId) {
+      const p = state.posts.find(x => x.id === postId);
+      if (!p || !p.claims) return;
+      const claim = p.claims.find(c => c.id === claimId);
+      if (!claim) return;
+      claim.status = 'rejected';
+
+      // If no pending claims left, reopen post
+      const stillPending = p.claims.some(c => c.status === 'pending');
+      if (!stillPending && !p.claims.some(c => c.status === 'accepted')) {
+        p.status = 'open';
+      }
+
+      state.messages.push({
+        id: uid(),
+        from: state.currentUser.username,
+        to: claim.fromUsername,
+        text: `[REJECTED] Your claim for "${p.title}" was rejected. The private details did not match.`,
+        itemId: p.id,
+        itemTitle: p.title,
+        timestamp: Date.now(),
+        read: false
+      });
+      saveState();
+      toast('Claim rejected.');
+      closeModal();
+      renderFeed();
+      renderMyPosts();
     }
 
     // ===================== MESSAGING =====================
@@ -1499,12 +1618,19 @@
       loadState();
       // Set default dates
       const today = new Date().toISOString().split('T')[0];
-      document.getElementById('lost-date').value = today;
-      document.getElementById('found-date').value = today;
+      const lostDate = document.getElementById('lost-date');
+      const foundDate = document.getElementById('found-date');
+      if (lostDate) lostDate.value = today;
+      if (foundDate) foundDate.value = today;
 
-      // Demo data if empty (optional helper for testing)
-      if (state.users.length === 0) {
-        // leave empty so user creates their own
+      // Restore session if user was logged in
+      if (state.currentUser) {
+        document.getElementById('auth-screen').classList.add('hidden');
+        document.getElementById('app-screen').classList.remove('hidden');
+        document.getElementById('nav-username').textContent = '@' + state.currentUser.username;
+        document.getElementById('nav-fullname').textContent = state.currentUser.name;
+        showSection('feed');
+        updateMsgBadge();
       }
     }
 
@@ -1512,4 +1638,5 @@
   </script>
 </body>
 </html>
+
 
